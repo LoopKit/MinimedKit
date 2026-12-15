@@ -65,6 +65,8 @@ class MinimedPumpIDSetupViewController: SetupTableViewController {
     
     private var pumpFirmwareVersion: String?
 
+    private var pumpIsSuspended = false
+
     var maxBasalRateUnitsPerHour: Double!
 
     var maxBolusUnits: Double!
@@ -98,7 +100,7 @@ class MinimedPumpIDSetupViewController: SetupTableViewController {
                 pumpRegion: pumpRegion,
                 rileyLinkConnectionState: rileyLinkPumpManager.rileyLinkConnectionManagerState,
                 timeZone: timeZone,
-                suspendState: .resumed(Date()),
+                suspendState: pumpIsSuspended ? .suspended(Date()) : .resumed(Date()),
                 insulinType: insulinType,
                 lastTuned: pumpState?.lastTuned,
                 lastValidFrequency: pumpState?.lastValidFrequency,
@@ -295,8 +297,11 @@ class MinimedPumpIDSetupViewController: SetupTableViewController {
                 try session.selectBasalProfile(.standard)
                 try session.setTimeToNow(in: .current)
 
+                let pumpIsSuspended = try session.getPumpStatus().suspended
+
                 DispatchQueue.main.async {
                     self.isSentrySetUpNeeded = isSentrySetUpNeeded
+                    self.pumpIsSuspended = pumpIsSuspended
 
                     if self.pumpState != nil {
                         self.continueState = .completed

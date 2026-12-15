@@ -242,7 +242,7 @@ extension PumpOpsSession {
     ///     - PumpOpsError.noResponse
     ///     - PumpOpsError.unexpectedResponse
     ///     - PumpOpsError.unknownResponse
-    internal func getPumpStatus() throws -> ReadPumpStatusMessageBody {
+    public func getPumpStatus() throws -> ReadPumpStatusMessageBody {
         try wakeup()
         return try messageSender.getResponse(to: PumpMessage(pumpID: settings.pumpID, type: .readPumpStatus), responseType: .readPumpStatus, repeatCount: 0, timeout: MinimedPumpMessageSender.standardPumpResponseWindow,  retryCount: 3)
     }
