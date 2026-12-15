@@ -1321,7 +1321,12 @@ extension MinimedPumpManager: PumpManager {
                     completion(.communication(certainError))
                     return
                 case .uncertain(let uncertainError):
-                    uncertainBolusError = .communication(error)
+                    // We sent the command but couldn't confirm the pump received it, so
+                    // we record the dose below and assume delivery. Report that as
+                    // uncertain rather than as a plain communication failure: a caller
+                    // that can't tell the two apart will tell the user the bolus was not
+                    // delivered, and offer to repeat a dose that is probably running.
+                    uncertainBolusError = .uncertainDelivery
                     self.log.error("Bolus uncertain failure: %{public}@", String(describing: uncertainError))
                 }
             }

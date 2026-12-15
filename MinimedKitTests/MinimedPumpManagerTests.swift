@@ -90,7 +90,11 @@ class MinimedPumpManagerTests: XCTestCase {
 
         let exp = expectation(description: "enactBolus callback")
         pumpManager.enactBolus(doseId: UUID(), units: 2.3, activationType: .manualNoRecommendation) { error in
-            XCTAssertNotNil(error)
+            // The caller must be able to tell "we don't know" from "definitely not
+            // delivered": a screen that offers Retry on an uncertain bolus can double-dose.
+            if case .uncertainDelivery = error {} else {
+                XCTFail("expected .uncertainDelivery, got \(String(describing: error))")
+            }
             exp.fulfill()
         }
         waitForExpectations(timeout: 2)
