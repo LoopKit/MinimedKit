@@ -178,4 +178,40 @@ class MinimedPumpManagerTests: XCTestCase {
 
         waitForExpectations(timeout: 3)
     }
+
+    private func newState(suspendState: SuspendState) -> MinimedPumpManagerState {
+        MinimedPumpManagerState(
+            isOnboarded: false,
+            useMySentry: true,
+            pumpColor: .blue,
+            pumpID: "636781",
+            pumpModel: .model522,
+            pumpFirmwareVersion: "VER 2.4A1.1",
+            pumpRegion: .northAmerica,
+            rileyLinkConnectionState: nil,
+            timeZone: .currentFixed,
+            suspendState: suspendState,
+            insulinType: .novolog,
+            lastTuned: nil,
+            lastValidFrequency: nil,
+            basalSchedule: BasalSchedule(entries: [BasalScheduleEntry(index: 0, timeOffset: 0, rate: 1.0)]))
+    }
+
+    func testNewPumpReportsThatItWasAdded() {
+        let state = newState(suspendState: .resumed(simulatedDate))
+        XCTAssertEqual(state.unreportedPumpChangeEvents.map(\.type), [.pumpAdded])
+        XCTAssertEqual(state.unreportedPumpChangeEvents.first?.date, simulatedDate)
+    }
+
+    func testNewSuspendedPumpReportsASuspendAfterItWasAdded() {
+        let state = newState(suspendState: .suspended(simulatedDate))
+        XCTAssertEqual(state.unreportedPumpChangeEvents.map(\.type), [.pumpAdded, .suspend])
+        XCTAssertEqual(state.unreportedPumpChangeEvents.last?.dose?.type, .suspend)
+    }
+
+    func testUnreportedPumpChangeEventsSurviveARelaunch() throws {
+        let state = newState(suspendState: .suspended(simulatedDate))
+        let restored = try XCTUnwrap(MinimedPumpManagerState(rawValue: state.rawValue))
+        XCTAssertEqual(restored.unreportedPumpChangeEvents.map(\.type), [.pumpAdded, .suspend])
+    }
 }

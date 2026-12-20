@@ -778,17 +778,19 @@ extension MinimedPumpManager {
                             }
 
                             let pendingEvents = (self.state.pendingDoses + [self.state.unfinalizedBolus, self.state.unfinalizedTempBasal]).compactMap({ $0?.newPumpEvent() })
+                            let pumpChangeEvents = self.state.unreportedPumpChangeEvents
 
-                            self.log.default("Reporting new pump events: %{public}@", String(describing: remainingHistoryEvents + pendingEvents))
+                            self.log.default("Reporting new pump events: %{public}@", String(describing: pumpChangeEvents + remainingHistoryEvents + pendingEvents))
 
                             do {
-                                try await delegate.pumpManager(self, hasNewPumpEvents: remainingHistoryEvents + pendingEvents, lastReconciliation: self.state.lastReconciliation, replacePendingEvents: true)
+                                try await delegate.pumpManager(self, hasNewPumpEvents: pumpChangeEvents + remainingHistoryEvents + pendingEvents, lastReconciliation: self.state.lastReconciliation, replacePendingEvents: true)
                             } catch {
                                 completion(error)
                                 return
                             }
                             self.recents.lastAddedPumpEvents = self.dateGenerator()
                             self.setState({ (state) in
+                                state.unreportedPumpChangeEvents.removeAll { event in pumpChangeEvents.contains { $0.raw == event.raw } }
                                 // Remove any pending doses that have been reconciled and are finished
                                 if let bolus = state.unfinalizedBolus, bolus.isReconciledWithHistory, bolus.isFinished {
                                     state.unfinalizedBolus = nil

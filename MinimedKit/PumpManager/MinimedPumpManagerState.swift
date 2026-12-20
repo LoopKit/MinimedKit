@@ -125,7 +125,10 @@ public struct MinimedPumpManagerState: RawRepresentable, Equatable {
     public var lastSetChangeDate: Date?
 
     public var lastRewindDate: Date?
-    
+
+    /// The pump's start, and a suspend if it was suspended then, waiting to be reported with the next history.
+    public var unreportedPumpChangeEvents: [NewPumpEvent] = []
+
     public init(isOnboarded: Bool, useMySentry: Bool, pumpColor: PumpColor, pumpID: String, pumpModel: PumpModel, pumpFirmwareVersion: String, pumpRegion: PumpRegion, rileyLinkConnectionState: RileyLinkConnectionState?, timeZone: TimeZone, suspendState: SuspendState, insulinType: InsulinType, lastTuned: Date?, lastValidFrequency: Measurement<UnitFrequency>?, basalSchedule: BasalSchedule)
     {
         self.isOnboarded = isOnboarded
@@ -142,6 +145,21 @@ public struct MinimedPumpManagerState: RawRepresentable, Equatable {
         self.lastTuned = lastTuned
         self.lastValidFrequency = lastValidFrequency
         self.basalSchedule = basalSchedule
+        self.unreportedPumpChangeEvents = MinimedPumpManagerState.pumpAddedEvents(suspendState: suspendState)
+    }
+
+    private static func pumpAddedEvents(suspendState: SuspendState) -> [NewPumpEvent] {
+        switch suspendState {
+        case .resumed(let date):
+            return [pumpAdded(at: date)]
+        case .suspended(let date):
+            let suspend = NewPumpEvent(date: date, dose: DoseEntry(suspendDate: date), raw: Data("Suspended at setup \(date.timeIntervalSince1970)".utf8), title: "Suspend", type: .suspend)
+            return [pumpAdded(at: date), suspend]
+        }
+    }
+
+    private static func pumpAdded(at date: Date) -> NewPumpEvent {
+        NewPumpEvent(date: date, dose: nil, raw: Data("Pump Added \(date.timeIntervalSince1970)".utf8), title: "Pump Added", type: .pumpAdded)
     }
 
     public init?(rawValue: RawValue) {
@@ -263,6 +281,10 @@ public struct MinimedPumpManagerState: RawRepresentable, Equatable {
 
         lastSetChangeDate = rawValue["lastSetChangeDate"] as? Date
         lastRewindDate = rawValue["lastRewindDate"] as? Date
+
+        if let rawEvents = rawValue["unreportedPumpChangeEvents"] as? [NewPumpEvent.RawValue] {
+            unreportedPumpChangeEvents = rawEvents.compactMap { NewPumpEvent(rawValue: $0) }
+        }
     }
 
     public var rawValue: RawValue {
@@ -296,6 +318,7 @@ public struct MinimedPumpManagerState: RawRepresentable, Equatable {
         value["basalSchedule"] = basalSchedule.rawValue
         value["lastSetChangeDate"] = lastSetChangeDate
         value["lastRewindDate"] = lastRewindDate
+        value["unreportedPumpChangeEvents"] = unreportedPumpChangeEvents.map { $0.rawValue }
 
         return value
     }
