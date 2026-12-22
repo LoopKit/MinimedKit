@@ -90,7 +90,11 @@ class MinimedPumpManagerTests: XCTestCase {
 
         let exp = expectation(description: "enactBolus callback")
         pumpManager.enactBolus(doseId: UUID(), units: 2.3, activationType: .manualNoRecommendation) { error in
-            XCTAssertNotNil(error)
+            // The caller must be able to tell "we don't know" from "definitely not
+            // delivered": a screen that offers Retry on an uncertain bolus can double-dose.
+            if case .uncertainDelivery = error {} else {
+                XCTFail("expected .uncertainDelivery, got \(String(describing: error))")
+            }
             exp.fulfill()
         }
         waitForExpectations(timeout: 2)
@@ -101,6 +105,49 @@ class MinimedPumpManagerTests: XCTestCase {
         let event = report.events.first!
         XCTAssertEqual(event.type, .bolus)
         XCTAssertEqual(event.dose!.deliveredUnits, 2.3)
+    }
+
+    /// The pump takes the first bolus message and answers the dose itself with an error.
+    @MainActor
+    private func enactBolus(answeringDoseWith errorCode: PumpErrorCode) -> PumpManagerError? {
+        mockMessageSender.responses = [
+            .readPumpStatus: [mockMessageSender.makeMockResponse(.readPumpStatus, ReadPumpStatusMessageBody(bolusing: false, suspended: false))],
+            .bolus: [
+                mockMessageSender.ack,
+                mockMessageSender.makeMockResponse(.errorResponse, PumpErrorMessageBody(rxData: Data([errorCode.rawValue]))!)
+            ],
+        ]
+
+        var result: PumpManagerError?
+        let exp = expectation(description: "enactBolus callback")
+        pumpManager.enactBolus(doseId: UUID(), units: 2.3, activationType: .manualNoRecommendation) { error in
+            result = error
+            exp.fulfill()
+        }
+        waitForExpectations(timeout: 2)
+        return result
+    }
+
+    @MainActor
+    func testBolusRefusedForExceedingTheMaximumIsNotDelivered() {
+        let error = enactBolus(answeringDoseWith: .maxSettingExceeded)
+
+        // The pump said no, so the user has to hear that it failed, and no dose is recorded.
+        if case .communication = error {} else {
+            XCTFail("expected .communication, got \(String(describing: error))")
+        }
+        XCTAssertTrue(mockPumpManagerDelegate.reportedPumpEvents.flatMap(\.events).isEmpty)
+    }
+
+    @MainActor
+    func testBolusAnsweredWithBolusInProgressIsUncertain() {
+        let error = enactBolus(answeringDoseWith: .bolusInProgress)
+
+        // This can be the answer to a retry of a dose the pump already took, so it stays recorded.
+        if case .uncertainDelivery = error {} else {
+            XCTFail("expected .uncertainDelivery, got \(String(describing: error))")
+        }
+        XCTAssertEqual(mockPumpManagerDelegate.reportedPumpEvents.flatMap(\.events).map(\.type), [.bolus])
     }
 
     @MainActor
