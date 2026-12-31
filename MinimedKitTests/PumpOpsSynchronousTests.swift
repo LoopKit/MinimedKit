@@ -121,6 +121,24 @@ class PumpOpsSynchronousTests: XCTestCase {
         }
     }
 
+    func testSetNormalBolusWhileNotPrimed() {
+        // The status a rewound 523 gave
+        let status = ReadPumpStatusMessageBody(rxData: Data(hexadecimalString: "0301")!.paddedTo(length: 65))!
+
+        mockMessageSender.responses = [
+            .readPumpStatus: [mockMessageSender.makeMockResponse(.readPumpStatus, status)],
+            .bolus: [ack, ack],
+        ]
+
+        let result = sut.setNormalBolus(units: 1)
+
+        if case .certain(PumpOpsError.pumpNotPrimed)? = result {
+             // pass
+        } else {
+             XCTFail("Expected not primed error, got: \(String(describing: result))")
+        }
+    }
+
     func testSetNormalBolusUncertain() {
         mockMessageSender.responses = [
             .readPumpStatus: [mockMessageSender.makeMockResponse(.readPumpStatus, ReadPumpStatusMessageBody(bolusing: false, suspended: false))],
