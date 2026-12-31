@@ -655,13 +655,15 @@ extension PumpOpsSession {
             case .command(let error):
                 return SetBolusError.certain(error)
             case .arguments(let error):
-                // The pump answered the dose and refused it for being over its limit, so none of it
-                // was delivered. Its other refusals stay uncertain: "bolus in progress" can be the
-                // answer to a retry of a dose the pump took the first time, with that reply lost.
-                if case .pumpError(.maxSettingExceeded) = error {
+                // The pump answered the dose and refused it, so none of it was delivered. "Bolus in
+                // progress" stays uncertain: it is the answer to a retry of a dose the pump took the
+                // first time, with that reply lost.
+                switch error {
+                case .pumpError(.maxSettingExceeded), .pumpError(.commandRefused):
                     return SetBolusError.certain(error)
+                default:
+                    return SetBolusError.uncertain(error)
                 }
-                return SetBolusError.uncertain(error)
             }
         } catch {
             assertionFailure()

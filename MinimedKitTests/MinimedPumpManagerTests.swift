@@ -140,6 +140,16 @@ class MinimedPumpManagerTests: XCTestCase {
     }
 
     @MainActor
+    func testBolusAnsweredWithCommandRefusedIsNotDelivered() {
+        let error = enactBolus(answeringDoseWith: .commandRefused)
+
+        if case .communication = error {} else {
+            XCTFail("expected .communication, got \(String(describing: error))")
+        }
+        XCTAssertTrue(mockPumpManagerDelegate.reportedPumpEvents.flatMap(\.events).isEmpty)
+    }
+
+    @MainActor
     func testBolusAnsweredWithBolusInProgressIsUncertain() {
         let error = enactBolus(answeringDoseWith: .bolusInProgress)
 
