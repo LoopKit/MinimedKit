@@ -457,10 +457,10 @@ extension PumpOpsSession {
     }
 
     /// - Throws: `PumpCommandError` specifying the failure sequence
-    public func pressButton(_ type: ButtonPressCarelinkMessageBody.ButtonType) throws {
+    public func pressButton(_ type: ButtonPressCarelinkMessageBody.ButtonType, retryCount: Int = 3) throws {
         let message = PumpMessage(pumpID: settings.pumpID, type: .buttonPress, body: ButtonPressCarelinkMessageBody(buttonType: type))
 
-        let _: PumpAckMessageBody = try runCommandWithArguments(message)
+        let _: PumpAckMessageBody = try runCommandWithArguments(message, retryCount: retryCount)
     }
     
     /// - Throws: `PumpCommandError` specifying the failure sequence
@@ -486,7 +486,8 @@ extension PumpOpsSession {
                     try pressButton(.esc)
                     escPresses += 1
                     if escPresses == 7 {
-                        try pressButton(.act)
+                        // Sent once: if only the answer is lost, a repeat could open a menu
+                        try pressButton(.act, retryCount: 0)
                     }
                 } catch {
                     missedAnswersLeft -= 1

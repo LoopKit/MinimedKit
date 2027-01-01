@@ -200,6 +200,18 @@ class PumpOpsSynchronousTests: XCTestCase {
         }
         XCTAssertEqual(16, mockMessageSender.responsesHaveOccured[.suspendResume])
         XCTAssertEqual(Array(repeating: .esc, count: 7) + [.act], mockMessageSender.buttonsPressed)
+        XCTAssertEqual(0, mockMessageSender.buttonRetryCounts.last)
+    }
+
+    func testSuspendSucceedsWhenTheAnswerToActIsLost() throws {
+        mockMessageSender.responses = [
+            .suspendResume: Array(repeating: [ack, pumpBusy], count: 7).flatMap { $0 } + [ack, ack],
+            .buttonPress: Array(repeating: ack, count: 15),
+        ]
+
+        try sut.setSuspendResumeState(.suspend)
+
+        XCTAssertEqual(Array(repeating: .esc, count: 7) + [.act], mockMessageSender.buttonsPressed)
     }
 
     private func status(suspended: Bool) -> PumpMessage {
