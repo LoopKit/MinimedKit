@@ -16,7 +16,8 @@ public enum PumpAlarmType {
     case deviceReset
     case deviceResetBatteryIssue17
     case deviceResetBatteryIssue21
-    case reprogramError         
+    case maxDelivery
+    case reprogramError       
     case emptyReservoir         
     case unknownType(rawType: UInt8)
 
@@ -36,6 +37,8 @@ public enum PumpAlarmType {
             self = .deviceResetBatteryIssue17
         case 21:
             self = .deviceResetBatteryIssue21
+        case 51:
+            self = .maxDelivery
         case 61:
             self = .reprogramError
         case 62:
@@ -63,6 +66,8 @@ extension PumpAlarmType {
             return LocalizedString("BatteryIssue17", comment: "Title for PumpAlarmType.deviceResetBatteryIssue17")
         case .deviceResetBatteryIssue21:
             return LocalizedString("BatteryIssue21", comment: "Title for PumpAlarmType.deviceResetBatteryIssue21")
+        case .maxDelivery:
+            return LocalizedString("Max Delivery Alarm", comment: "Title for PumpAlarmType.maxDelivery")
         case .reprogramError:
             return LocalizedString("Reprogram Error", comment: "Title for PumpAlarmType.reprogramError")
         case .emptyReservoir:

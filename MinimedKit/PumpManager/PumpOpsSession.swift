@@ -457,17 +457,54 @@ extension PumpOpsSession {
     }
 
     /// - Throws: `PumpCommandError` specifying the failure sequence
-    public func pressButton(_ type: ButtonPressCarelinkMessageBody.ButtonType) throws {
+    public func pressButton(_ type: ButtonPressCarelinkMessageBody.ButtonType, retryCount: Int = 3) throws {
         let message = PumpMessage(pumpID: settings.pumpID, type: .buttonPress, body: ButtonPressCarelinkMessageBody(buttonType: type))
 
-        let _: PumpAckMessageBody = try runCommandWithArguments(message)
+        let _: PumpAckMessageBody = try runCommandWithArguments(message, retryCount: retryCount)
     }
     
     /// - Throws: `PumpCommandError` specifying the failure sequence
     public func setSuspendResumeState(_ state: SuspendResumeMessageBody.SuspendResumeState) throws {
         let message = PumpMessage(pumpID: settings.pumpID, type: .suspendResume, body: SuspendResumeMessageBody(state: state))
-        
-        let _: PumpAckMessageBody = try runCommandWithArguments(message)
+
+        // While a message, status or menu screen is open, the pump refuses to suspend, and
+        // acknowledges a resume (and logs it in its history) but stays suspended.
+        // ESC goes back one level, but a message needs ESC, then ACT. In a menu ACT could start
+        // a bolus, so press it last, counting only the ESC presses the pump acknowledged.
+        // The pump's own alert broadcasts can drown out its answers, so try again after a missed one.
+        var escPresses = 0
+        var missedAnswersLeft = 5
+        while true {
+            do {
+                let _: PumpAckMessageBody = try runCommandWithArguments(message)
+                if state == .resume, try isSuspended() {
+                    throw PumpCommandError.arguments(.pumpError(.pumpBusy))
+                }
+                return
+            } catch PumpCommandError.arguments(.pumpError(.pumpBusy)) where escPresses < 7 && missedAnswersLeft > 0 {
+                do {
+                    try pressButton(.esc)
+                    escPresses += 1
+                    if escPresses == 7 {
+                        // Sent once: if only the answer is lost, a repeat could open a menu
+                        try pressButton(.act, retryCount: 0)
+                    }
+                } catch {
+                    missedAnswersLeft -= 1
+                }
+            } catch let error as PumpCommandError where error.isMissedAnswer && missedAnswersLeft > 0 {
+                missedAnswersLeft -= 1
+            }
+        }
+    }
+
+    /// - Throws: `PumpCommandError.arguments`
+    private func isSuspended() throws -> Bool {
+        do {
+            return try getPumpStatus().suspended
+        } catch let error as PumpOpsError {
+            throw PumpCommandError.arguments(error)
+        }
     }
 
     /// - Throws: PumpCommandError

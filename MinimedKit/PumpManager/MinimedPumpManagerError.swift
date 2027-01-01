@@ -56,7 +56,7 @@ extension MinimedPumpManagerError: LocalizedError {
             return LocalizedString("Make sure your RileyLink is nearby and powered on", comment: "Recovery suggestion")
         case .insulinTypeNotConfigured:
             return LocalizedString("Go to pump settings and select insulin type", comment: "Recovery suggestion for MinimedPumpManagerError.insulinTypeNotConfigured")
-        case .tuneFailed(let error):
+        case .tuneFailed(let error), .commsError(let error):
             return error.recoverySuggestion
         default:
             return nil

@@ -17,6 +17,18 @@ import RileyLinkBLEKit
 public enum PumpCommandError: Error {
     case command(PumpOpsError)
     case arguments(PumpOpsError)
+
+    /// The pump is in range, but its answer to this command was not received.
+    var isMissedAnswer: Bool {
+        switch self {
+        case .command(.unexpectedResponse),
+             .arguments(.unexpectedResponse), .arguments(.unknownResponse), .arguments(.couldNotDecode),
+             .arguments(.crosstalk), .arguments(.noResponse), .arguments(.deviceError):
+            return true
+        default:
+            return false
+        }
+    }
 }
 
 public enum PumpOpsError: Error {

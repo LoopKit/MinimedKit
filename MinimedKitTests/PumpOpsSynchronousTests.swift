@@ -139,6 +139,151 @@ class PumpOpsSynchronousTests: XCTestCase {
         }
     }
     
+    private var pumpBusy: PumpMessage {
+        return mockMessageSender.makeMockResponse(.errorResponse, PumpErrorMessageBody(rxData: Data([PumpErrorCode.pumpBusy.rawValue]))!)
+    }
+
+    func testSuspendClosesOpenPumpScreenAndRetries() throws {
+        mockMessageSender.responses = [
+            .suspendResume: [ack, pumpBusy, ack, ack],
+            .buttonPress: Array(repeating: ack, count: 10),
+        ]
+
+        try sut.setSuspendResumeState(.suspend)
+
+        XCTAssertEqual(4, mockMessageSender.responsesHaveOccured[.suspendResume])
+        XCTAssertEqual([.esc], mockMessageSender.buttonsPressed)
+    }
+
+    func testSuspendPressesActOnlyAfterSevenAcknowledgedEscPresses() {
+        mockMessageSender.responses = [
+            .suspendResume: Array(repeating: [ack, pumpBusy], count: 20).flatMap { $0 },
+            .buttonPress: [ack, pumpBusy] + Array(repeating: ack, count: 20),
+        ]
+
+        XCTAssertThrowsError(try sut.setSuspendResumeState(.suspend))
+        XCTAssertEqual(Array(repeating: .esc, count: 8) + [.act], mockMessageSender.buttonsPressed)
+    }
+
+    func testSuspendNeverPressesActWhenEscIsNotAcknowledged() {
+        mockMessageSender.responses = [
+            .suspendResume: Array(repeating: [ack, pumpBusy], count: 20).flatMap { $0 },
+            .buttonPress: Array(repeating: [ack, pumpBusy], count: 20).flatMap { $0 },
+        ]
+
+        XCTAssertThrowsError(try sut.setSuspendResumeState(.suspend))
+        XCTAssertEqual(Array(repeating: .esc, count: 5), mockMessageSender.buttonsPressed)
+    }
+
+    func testSuspendRetriesWhenAnAlertDrownsOutTheAnswer() throws {
+        let alert = mockMessageSender.makeMockResponse(.getPumpModel, CarelinkShortMessageBody())
+        mockMessageSender.responses = [
+            .suspendResume: [ack, alert, ack, ack],
+        ]
+
+        try sut.setSuspendResumeState(.suspend)
+
+        XCTAssertEqual(4, mockMessageSender.responsesHaveOccured[.suspendResume])
+        XCTAssertEqual([], mockMessageSender.buttonsPressed)
+    }
+
+    func testSuspendClearsMessageWithEscThenAct() {
+        mockMessageSender.responses = [
+            .suspendResume: Array(repeating: [ack, pumpBusy], count: 10).flatMap { $0 },
+            .buttonPress: Array(repeating: ack, count: 20),
+        ]
+
+        XCTAssertThrowsError(try sut.setSuspendResumeState(.suspend)) { error in
+            guard case PumpCommandError.arguments(.pumpError(.pumpBusy)) = error else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+        }
+        XCTAssertEqual(16, mockMessageSender.responsesHaveOccured[.suspendResume])
+        XCTAssertEqual(Array(repeating: .esc, count: 7) + [.act], mockMessageSender.buttonsPressed)
+        XCTAssertEqual(0, mockMessageSender.buttonRetryCounts.last)
+    }
+
+    func testSuspendSucceedsWhenTheAnswerToActIsLost() throws {
+        mockMessageSender.responses = [
+            .suspendResume: Array(repeating: [ack, pumpBusy], count: 7).flatMap { $0 } + [ack, ack],
+            .buttonPress: Array(repeating: ack, count: 15),
+        ]
+
+        try sut.setSuspendResumeState(.suspend)
+
+        XCTAssertEqual(Array(repeating: .esc, count: 7) + [.act], mockMessageSender.buttonsPressed)
+    }
+
+    private func status(suspended: Bool) -> PumpMessage {
+        return mockMessageSender.makeMockResponse(.readPumpStatus, ReadPumpStatusMessageBody(bolusing: false, suspended: suspended))
+    }
+
+    func testResumeClosesOpenPumpScreenWhenStillSuspended() throws {
+        mockMessageSender.responses = [
+            .suspendResume: [ack, ack, ack, ack],
+            .readPumpStatus: [status(suspended: true), status(suspended: false)],
+            .buttonPress: [ack, ack],
+        ]
+
+        try sut.setSuspendResumeState(.resume)
+
+        XCTAssertEqual(4, mockMessageSender.responsesHaveOccured[.suspendResume])
+        XCTAssertEqual([.esc], mockMessageSender.buttonsPressed)
+    }
+
+    func testResumeFailsWhenThePumpStaysSuspended() {
+        mockMessageSender.responses = [
+            .suspendResume: Array(repeating: ack, count: 20),
+            .readPumpStatus: Array(repeating: status(suspended: true), count: 20),
+            .buttonPress: Array(repeating: ack, count: 20),
+        ]
+
+        XCTAssertThrowsError(try sut.setSuspendResumeState(.resume)) { error in
+            guard case PumpCommandError.arguments(.pumpError(.pumpBusy)) = error else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+        }
+    }
+
+    func testSuspendDoesNotPressButtonsWhenAccepted() throws {
+        mockMessageSender.responses = [
+            .suspendResume: [ack, ack],
+            .buttonPress: [ack, ack],
+        ]
+
+        try sut.setSuspendResumeState(.suspend)
+
+        XCTAssertEqual([], mockMessageSender.buttonsPressed)
+    }
+
+    func testEmptyReservoirAlarmStopsDeliveryUntilCleared() {
+        // Recorded from a 523
+        let alarm = PumpAlarmPumpEvent(availableData: Data(hexadecimalString: "063e03332f60414107")!, pumpModel: .model523)!
+        let clear = ClearAlarmPumpEvent(availableData: Data(hexadecimalString: "0c3e2a44020107")!, pumpModel: .model523)!
+        let start = Date(timeIntervalSinceNow: -3600)
+
+        let events = [
+            TimestampedHistoryEvent(pumpEvent: alarm, date: start),
+            TimestampedHistoryEvent(pumpEvent: clear, date: start.addingTimeInterval(600)),
+        ].pumpEvents(from: .model523)
+
+        XCTAssertEqual([.suspend, .resume], events.map { $0.dose?.type })
+    }
+
+    func testMaxDeliveryAlarmStopsDeliveryUntilCleared() {
+        // Recorded from a 522
+        let alarm = PumpAlarmPumpEvent(availableData: Data(hexadecimalString: "06330cbf2e5b404105")!, pumpModel: .model522)!
+        let clear = ClearAlarmPumpEvent(availableData: Data(hexadecimalString: "0c33215e000105")!, pumpModel: .model522)!
+        let start = Date(timeIntervalSinceNow: -3600)
+
+        let events = [
+            TimestampedHistoryEvent(pumpEvent: alarm, date: start),
+            TimestampedHistoryEvent(pumpEvent: clear, date: start.addingTimeInterval(600)),
+        ].pumpEvents(from: .model522)
+
+        XCTAssertEqual([.suspend, .resume], events.map { $0.dose?.type })
+    }
+
     func testShouldContinueIfTimestampBeforeStartDateNotEncountered() {
         let page = HistoryPage(events: [createBatteryEvent()])
 

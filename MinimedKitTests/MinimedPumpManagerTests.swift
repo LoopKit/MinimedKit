@@ -150,8 +150,8 @@ class MinimedPumpManagerTests: XCTestCase {
     }
 
     @MainActor
-    func testBolusAnsweredWithBolusInProgressIsUncertain() {
-        let error = enactBolus(answeringDoseWith: .bolusInProgress)
+    func testBolusAnsweredWithPumpBusyIsUncertain() {
+        let error = enactBolus(answeringDoseWith: .pumpBusy)
 
         // This can be the answer to a retry of a dose the pump already took, so it stays recorded.
         if case .uncertainDelivery = error {} else {
