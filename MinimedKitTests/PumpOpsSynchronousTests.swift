@@ -152,10 +152,20 @@ class PumpOpsSynchronousTests: XCTestCase {
         try sut.setSuspendResumeState(.suspend)
 
         XCTAssertEqual(4, mockMessageSender.responsesHaveOccured[.suspendResume])
-        XCTAssertEqual(2, mockMessageSender.responsesHaveOccured[.buttonPress]) // one press
+        XCTAssertEqual([.esc], mockMessageSender.buttonsPressed)
     }
 
-    func testSuspendGivesUpAfterSixPresses() {
+    func testSuspendPressesActOnlyAfterEveryEscIsAcknowledged() {
+        mockMessageSender.responses = [
+            .suspendResume: Array(repeating: [ack, pumpBusy], count: 10).flatMap { $0 },
+            .buttonPress: [ack, pumpBusy] + Array(repeating: ack, count: 20),
+        ]
+
+        XCTAssertThrowsError(try sut.setSuspendResumeState(.suspend))
+        XCTAssertEqual(Array(repeating: .esc, count: 7), mockMessageSender.buttonsPressed)
+    }
+
+    func testSuspendClearsMessageWithEscThenAct() {
         mockMessageSender.responses = [
             .suspendResume: Array(repeating: [ack, pumpBusy], count: 10).flatMap { $0 },
             .buttonPress: Array(repeating: ack, count: 20),
@@ -166,8 +176,8 @@ class PumpOpsSynchronousTests: XCTestCase {
                 return XCTFail("Unexpected error: \(error)")
             }
         }
-        XCTAssertEqual(14, mockMessageSender.responsesHaveOccured[.suspendResume])
-        XCTAssertEqual(12, mockMessageSender.responsesHaveOccured[.buttonPress])
+        XCTAssertEqual(16, mockMessageSender.responsesHaveOccured[.suspendResume])
+        XCTAssertEqual(Array(repeating: .esc, count: 7) + [.act], mockMessageSender.buttonsPressed)
     }
 
     func testSuspendDoesNotPressButtonsWhenAccepted() throws {
@@ -178,7 +188,7 @@ class PumpOpsSynchronousTests: XCTestCase {
 
         try sut.setSuspendResumeState(.suspend)
 
-        XCTAssertNil(mockMessageSender.responsesHaveOccured[.buttonPress])
+        XCTAssertEqual([], mockMessageSender.buttonsPressed)
     }
 
     func testEmptyReservoirAlarmStopsDeliveryUntilCleared() {

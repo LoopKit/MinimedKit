@@ -38,6 +38,10 @@ class MockPumpMessageSender: PumpMessageSender {
             throw PumpOpsError.noResponse(during: "Tests")
         }
 
+        if messageType == .buttonPress, decoded.data.count > 7, let button = ButtonPressCarelinkMessageBody.ButtonType(rawValue: decoded.data[6]) {
+            buttonsPressed.append(button)
+        }
+
         let response: PumpMessage
 
         if let responseArray = responses[messageType] {
@@ -169,6 +173,8 @@ class MockPumpMessageSender: PumpMessageSender {
 
     // internal tracking of how many times a response type has been received
     private(set) var responsesHaveOccured = [MessageType: Int]()
+
+    private(set) var buttonsPressed = [ButtonPressCarelinkMessageBody.ButtonType]()
 }
 
 extension MockPumpMessageSender: PumpOpsSessionDelegate {
