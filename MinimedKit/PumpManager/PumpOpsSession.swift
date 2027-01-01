@@ -468,8 +468,8 @@ extension PumpOpsSession {
         let message = PumpMessage(pumpID: settings.pumpID, type: .suspendResume, body: SuspendResumeMessageBody(state: state))
 
         // With a message, status or menu screen open, the pump refuses to suspend with "bolus in
-        // progress", even when idle. ESC closes it. Never press ACT: in a menu it could start a bolus.
-        var escPressesLeft = state == .suspend ? 3 : 0
+        // progress", even when idle. ESC goes back one level. Never press ACT: in a menu it could start a bolus.
+        var escPressesLeft = state == .suspend ? 6 : 0
         while true {
             do {
                 let _: PumpAckMessageBody = try runCommandWithArguments(message)

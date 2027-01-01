@@ -155,7 +155,7 @@ class PumpOpsSynchronousTests: XCTestCase {
         XCTAssertEqual(2, mockMessageSender.responsesHaveOccured[.buttonPress]) // one press
     }
 
-    func testSuspendGivesUpAfterThreePresses() {
+    func testSuspendGivesUpAfterSixPresses() {
         mockMessageSender.responses = [
             .suspendResume: Array(repeating: [ack, bolusInProgress], count: 10).flatMap { $0 },
             .buttonPress: Array(repeating: ack, count: 20),
@@ -166,8 +166,8 @@ class PumpOpsSynchronousTests: XCTestCase {
                 return XCTFail("Unexpected error: \(error)")
             }
         }
-        XCTAssertEqual(8, mockMessageSender.responsesHaveOccured[.suspendResume])
-        XCTAssertEqual(6, mockMessageSender.responsesHaveOccured[.buttonPress])
+        XCTAssertEqual(14, mockMessageSender.responsesHaveOccured[.suspendResume])
+        XCTAssertEqual(12, mockMessageSender.responsesHaveOccured[.buttonPress])
     }
 
     func testSuspendDoesNotPressButtonsWhenAccepted() throws {
