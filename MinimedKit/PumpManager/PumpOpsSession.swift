@@ -469,21 +469,26 @@ extension PumpOpsSession {
 
         // The pump is too busy to suspend while a message, status or menu screen is open.
         // ESC goes back one level, but a message needs ESC, then ACT. In a menu ACT could start
-        // a bolus, so press it last, and only if every ESC got through.
-        var presses: [[ButtonPressCarelinkMessageBody.ButtonType]] = state == .suspend ? Array(repeating: [.esc], count: 6) + [[.esc, .act]] : []
-        var allAcknowledged = true
+        // a bolus, so press it last, counting only the ESC presses the pump acknowledged.
+        // The pump's own alert broadcasts can drown out its answers, so try again after a missed one.
+        var escPresses = 0
+        var missedAnswersLeft = state == .suspend ? 5 : 0
         while true {
             do {
                 let _: PumpAckMessageBody = try runCommandWithArguments(message)
                 return
-            } catch PumpCommandError.arguments(.pumpError(.pumpBusy)) where !presses.isEmpty {
-                for button in presses.removeFirst() where button == .esc || allAcknowledged {
-                    do {
-                        try pressButton(button)
-                    } catch {
-                        allAcknowledged = false
+            } catch PumpCommandError.arguments(.pumpError(.pumpBusy)) where escPresses < 7 && missedAnswersLeft > 0 {
+                do {
+                    try pressButton(.esc)
+                    escPresses += 1
+                    if escPresses == 7 {
+                        try pressButton(.act)
                     }
+                } catch {
+                    missedAnswersLeft -= 1
                 }
+            } catch let error as PumpCommandError where error.isMissedAnswer && missedAnswersLeft > 0 {
+                missedAnswersLeft -= 1
             }
         }
     }

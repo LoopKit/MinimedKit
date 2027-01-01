@@ -155,14 +155,36 @@ class PumpOpsSynchronousTests: XCTestCase {
         XCTAssertEqual([.esc], mockMessageSender.buttonsPressed)
     }
 
-    func testSuspendPressesActOnlyAfterEveryEscIsAcknowledged() {
+    func testSuspendPressesActOnlyAfterSevenAcknowledgedEscPresses() {
         mockMessageSender.responses = [
-            .suspendResume: Array(repeating: [ack, pumpBusy], count: 10).flatMap { $0 },
+            .suspendResume: Array(repeating: [ack, pumpBusy], count: 20).flatMap { $0 },
             .buttonPress: [ack, pumpBusy] + Array(repeating: ack, count: 20),
         ]
 
         XCTAssertThrowsError(try sut.setSuspendResumeState(.suspend))
-        XCTAssertEqual(Array(repeating: .esc, count: 7), mockMessageSender.buttonsPressed)
+        XCTAssertEqual(Array(repeating: .esc, count: 8) + [.act], mockMessageSender.buttonsPressed)
+    }
+
+    func testSuspendNeverPressesActWhenEscIsNotAcknowledged() {
+        mockMessageSender.responses = [
+            .suspendResume: Array(repeating: [ack, pumpBusy], count: 20).flatMap { $0 },
+            .buttonPress: Array(repeating: [ack, pumpBusy], count: 20).flatMap { $0 },
+        ]
+
+        XCTAssertThrowsError(try sut.setSuspendResumeState(.suspend))
+        XCTAssertEqual(Array(repeating: .esc, count: 5), mockMessageSender.buttonsPressed)
+    }
+
+    func testSuspendRetriesWhenAnAlertDrownsOutTheAnswer() throws {
+        let alert = mockMessageSender.makeMockResponse(.getPumpModel, CarelinkShortMessageBody())
+        mockMessageSender.responses = [
+            .suspendResume: [ack, alert, ack, ack],
+        ]
+
+        try sut.setSuspendResumeState(.suspend)
+
+        XCTAssertEqual(4, mockMessageSender.responsesHaveOccured[.suspendResume])
+        XCTAssertEqual([], mockMessageSender.buttonsPressed)
     }
 
     func testSuspendClearsMessageWithEscThenAct() {
