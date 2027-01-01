@@ -26,6 +26,7 @@ public enum PumpOpsError: Error {
     case deviceError(LocalizedError)
     case noResponse(during: CustomStringConvertible)
     case pumpError(PumpErrorCode)
+    case pumpNotPrimed
     case pumpSuspended
     case rfCommsFailure(String)
     case unexpectedResponse(PumpMessage, from: PumpMessage)
@@ -45,6 +46,8 @@ extension PumpOpsError: LocalizedError {
             return LocalizedString("Comms with another pump detected", comment: "Description for PumpOpsError.crosstalk")
         case .noResponse:
             return LocalizedString("Pump did not respond", comment: "Description for PumpOpsError.noResponse")
+        case .pumpNotPrimed:
+            return LocalizedString("Pump needs to be primed", comment: "Description for PumpOpsError.pumpNotPrimed")
         case .pumpSuspended:
             return LocalizedString("Pump is suspended", comment: "Description for PumpOpsError.pumpSuspended")
         case .rfCommsFailure(let msg):

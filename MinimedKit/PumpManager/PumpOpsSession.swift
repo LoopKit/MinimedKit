@@ -620,6 +620,10 @@ extension PumpOpsSession {
                 throw PumpOpsError.pumpSuspended
             }
 
+            if status.needsPriming {
+                throw PumpOpsError.pumpNotPrimed
+            }
+
         } catch let error as PumpOpsError {
             return SetBolusError.certain(error)
         } catch let error as PumpCommandError {
