@@ -127,16 +127,22 @@ extension Collection where Element == TimestampedHistoryEvent {
                 title = alarm.alarmType.localizedString
                 eventType = .alarm
 
-                if case .noDelivery = alarm.alarmType {
+                switch alarm.alarmType {
+                case .noDelivery, .emptyReservoir:
                     dose = DoseEntry(suspendDate: event.date)
+                default:
+                    break
                 }
                 break
             case let alarm as ClearAlarmPumpEvent:
                 title = LocalizedString("Clear Alarm", comment: "Event title for clear alarm pump event")
                 eventType = .alarmClear
 
-                if case .noDelivery = alarm.alarmType {
+                switch alarm.alarmType {
+                case .noDelivery, .emptyReservoir:
                     dose = DoseEntry(resumeDate: event.date)
+                default:
+                    break
                 }
                 break
             case is JournalEntryMealMarkerPumpEvent:

@@ -466,8 +466,19 @@ extension PumpOpsSession {
     /// - Throws: `PumpCommandError` specifying the failure sequence
     public func setSuspendResumeState(_ state: SuspendResumeMessageBody.SuspendResumeState) throws {
         let message = PumpMessage(pumpID: settings.pumpID, type: .suspendResume, body: SuspendResumeMessageBody(state: state))
-        
-        let _: PumpAckMessageBody = try runCommandWithArguments(message)
+
+        // With a message, status or menu screen open, the pump refuses to suspend with "bolus in
+        // progress", even when idle. ESC closes it. Never press ACT: in a menu it could start a bolus.
+        var escPressesLeft = state == .suspend ? 3 : 0
+        while true {
+            do {
+                let _: PumpAckMessageBody = try runCommandWithArguments(message)
+                return
+            } catch PumpCommandError.arguments(.pumpError(.bolusInProgress)) where escPressesLeft > 0 {
+                escPressesLeft -= 1
+                try? pressButton(.esc)
+            }
+        }
     }
 
     /// - Throws: PumpCommandError

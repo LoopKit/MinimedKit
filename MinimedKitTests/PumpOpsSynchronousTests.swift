@@ -139,6 +139,62 @@ class PumpOpsSynchronousTests: XCTestCase {
         }
     }
     
+    private var bolusInProgress: PumpMessage {
+        return mockMessageSender.makeMockResponse(.errorResponse, PumpErrorMessageBody(rxData: Data([PumpErrorCode.bolusInProgress.rawValue]))!)
+    }
+
+    func testSuspendClosesOpenPumpScreenAndRetries() throws {
+        mockMessageSender.responses = [
+            .suspendResume: [ack, bolusInProgress, ack, ack],
+            .buttonPress: Array(repeating: ack, count: 10),
+        ]
+
+        try sut.setSuspendResumeState(.suspend)
+
+        XCTAssertEqual(4, mockMessageSender.responsesHaveOccured[.suspendResume])
+        XCTAssertEqual(2, mockMessageSender.responsesHaveOccured[.buttonPress]) // one press
+    }
+
+    func testSuspendGivesUpAfterThreePresses() {
+        mockMessageSender.responses = [
+            .suspendResume: Array(repeating: [ack, bolusInProgress], count: 10).flatMap { $0 },
+            .buttonPress: Array(repeating: ack, count: 20),
+        ]
+
+        XCTAssertThrowsError(try sut.setSuspendResumeState(.suspend)) { error in
+            guard case PumpCommandError.arguments(.pumpError(.bolusInProgress)) = error else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+        }
+        XCTAssertEqual(8, mockMessageSender.responsesHaveOccured[.suspendResume])
+        XCTAssertEqual(6, mockMessageSender.responsesHaveOccured[.buttonPress])
+    }
+
+    func testSuspendDoesNotPressButtonsWhenAccepted() throws {
+        mockMessageSender.responses = [
+            .suspendResume: [ack, ack],
+            .buttonPress: [ack, ack],
+        ]
+
+        try sut.setSuspendResumeState(.suspend)
+
+        XCTAssertNil(mockMessageSender.responsesHaveOccured[.buttonPress])
+    }
+
+    func testEmptyReservoirAlarmStopsDeliveryUntilCleared() {
+        // Recorded from a 523
+        let alarm = PumpAlarmPumpEvent(availableData: Data(hexadecimalString: "063e03332f60414107")!, pumpModel: .model523)!
+        let clear = ClearAlarmPumpEvent(availableData: Data(hexadecimalString: "0c3e2a44020107")!, pumpModel: .model523)!
+        let start = Date(timeIntervalSinceNow: -3600)
+
+        let events = [
+            TimestampedHistoryEvent(pumpEvent: alarm, date: start),
+            TimestampedHistoryEvent(pumpEvent: clear, date: start.addingTimeInterval(600)),
+        ].pumpEvents(from: .model523)
+
+        XCTAssertEqual([.suspend, .resume], events.map { $0.dose?.type })
+    }
+
     func testShouldContinueIfTimestampBeforeStartDateNotEncountered() {
         let page = HistoryPage(events: [createBatteryEvent()])
 

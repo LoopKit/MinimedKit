@@ -168,7 +168,7 @@ class MockPumpMessageSender: PumpMessageSender {
     var responses = [MessageType: [PumpMessage]]()
 
     // internal tracking of how many times a response type has been received
-    private var responsesHaveOccured = [MessageType: Int]()
+    private(set) var responsesHaveOccured = [MessageType: Int]()
 }
 
 extension MockPumpMessageSender: PumpOpsSessionDelegate {

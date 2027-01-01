@@ -9,6 +9,8 @@
 import Foundation
 
 public enum PumpErrorCode: UInt8, CustomStringConvertible {
+    // Seen for suspend, resume and temp basal during an empty reservoir alarm.
+    case alarmActive         = 0x07
     // commandRefused can happen when temp basal type is set incorrectly, during suspended pump, or unfinished prime.
     case commandRefused      = 0x08
     case maxSettingExceeded  = 0x09
@@ -17,6 +19,8 @@ public enum PumpErrorCode: UInt8, CustomStringConvertible {
     
     public var description: String {
         switch self {
+        case .alarmActive:
+            return LocalizedString("Pump has an active alarm", comment: "Pump error code returned while an alarm is active")
         case .commandRefused:
             return LocalizedString("Command refused", comment: "Pump error code returned when command refused")
         case .maxSettingExceeded:
@@ -30,6 +34,10 @@ public enum PumpErrorCode: UInt8, CustomStringConvertible {
 
     public var recoverySuggestion: String? {
         switch self {
+        case .alarmActive:
+            return LocalizedString("Check the pump and clear its alarm, then try again", comment: "Recovery suggestion when the pump has an active alarm")
+        case .bolusInProgress:
+            return LocalizedString("Close any message or menu on the pump's screen and try again, or use the pump's own buttons", comment: "Recovery suggestion when the pump answers bolus in progress")
         case .commandRefused:
             return LocalizedString("Check that the pump is not suspended or priming, or has a percent temp basal type", comment: "Suggestions for diagnosing a command refused pump error")
         default:
