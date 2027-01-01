@@ -258,6 +258,20 @@ class PumpOpsSynchronousTests: XCTestCase {
         XCTAssertEqual([.suspend, .resume], events.map { $0.dose?.type })
     }
 
+    func testMaxDeliveryAlarmStopsDeliveryUntilCleared() {
+        // Recorded from a 522
+        let alarm = PumpAlarmPumpEvent(availableData: Data(hexadecimalString: "06330cbf2e5b404105")!, pumpModel: .model522)!
+        let clear = ClearAlarmPumpEvent(availableData: Data(hexadecimalString: "0c33215e000105")!, pumpModel: .model522)!
+        let start = Date(timeIntervalSinceNow: -3600)
+
+        let events = [
+            TimestampedHistoryEvent(pumpEvent: alarm, date: start),
+            TimestampedHistoryEvent(pumpEvent: clear, date: start.addingTimeInterval(600)),
+        ].pumpEvents(from: .model522)
+
+        XCTAssertEqual([.suspend, .resume], events.map { $0.dose?.type })
+    }
+
     func testShouldContinueIfTimestampBeforeStartDateNotEncountered() {
         let page = HistoryPage(events: [createBatteryEvent()])
 

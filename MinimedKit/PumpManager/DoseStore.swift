@@ -128,7 +128,7 @@ extension Collection where Element == TimestampedHistoryEvent {
                 eventType = .alarm
 
                 switch alarm.alarmType {
-                case .noDelivery, .emptyReservoir:
+                case .noDelivery, .emptyReservoir, .maxDelivery:
                     dose = DoseEntry(suspendDate: event.date)
                 default:
                     break
@@ -139,7 +139,7 @@ extension Collection where Element == TimestampedHistoryEvent {
                 eventType = .alarmClear
 
                 switch alarm.alarmType {
-                case .noDelivery, .emptyReservoir:
+                case .noDelivery, .emptyReservoir, .maxDelivery:
                     dose = DoseEntry(resumeDate: event.date)
                 default:
                     break
