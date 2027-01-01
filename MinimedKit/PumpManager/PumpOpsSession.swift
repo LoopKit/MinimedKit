@@ -467,15 +467,19 @@ extension PumpOpsSession {
     public func setSuspendResumeState(_ state: SuspendResumeMessageBody.SuspendResumeState) throws {
         let message = PumpMessage(pumpID: settings.pumpID, type: .suspendResume, body: SuspendResumeMessageBody(state: state))
 
-        // The pump is too busy to suspend while a message, status or menu screen is open.
+        // While a message, status or menu screen is open, the pump refuses to suspend, and
+        // acknowledges a resume (and logs it in its history) but stays suspended.
         // ESC goes back one level, but a message needs ESC, then ACT. In a menu ACT could start
         // a bolus, so press it last, counting only the ESC presses the pump acknowledged.
         // The pump's own alert broadcasts can drown out its answers, so try again after a missed one.
         var escPresses = 0
-        var missedAnswersLeft = state == .suspend ? 5 : 0
+        var missedAnswersLeft = 5
         while true {
             do {
                 let _: PumpAckMessageBody = try runCommandWithArguments(message)
+                if state == .resume, try isSuspended() {
+                    throw PumpCommandError.arguments(.pumpError(.pumpBusy))
+                }
                 return
             } catch PumpCommandError.arguments(.pumpError(.pumpBusy)) where escPresses < 7 && missedAnswersLeft > 0 {
                 do {
@@ -490,6 +494,15 @@ extension PumpOpsSession {
             } catch let error as PumpCommandError where error.isMissedAnswer && missedAnswersLeft > 0 {
                 missedAnswersLeft -= 1
             }
+        }
+    }
+
+    /// - Throws: `PumpCommandError.arguments`
+    private func isSuspended() throws -> Bool {
+        do {
+            return try getPumpStatus().suspended
+        } catch let error as PumpOpsError {
+            throw PumpCommandError.arguments(error)
         }
     }
 

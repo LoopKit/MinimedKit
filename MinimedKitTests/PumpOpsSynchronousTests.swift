@@ -202,6 +202,37 @@ class PumpOpsSynchronousTests: XCTestCase {
         XCTAssertEqual(Array(repeating: .esc, count: 7) + [.act], mockMessageSender.buttonsPressed)
     }
 
+    private func status(suspended: Bool) -> PumpMessage {
+        return mockMessageSender.makeMockResponse(.readPumpStatus, ReadPumpStatusMessageBody(bolusing: false, suspended: suspended))
+    }
+
+    func testResumeClosesOpenPumpScreenWhenStillSuspended() throws {
+        mockMessageSender.responses = [
+            .suspendResume: [ack, ack, ack, ack],
+            .readPumpStatus: [status(suspended: true), status(suspended: false)],
+            .buttonPress: [ack, ack],
+        ]
+
+        try sut.setSuspendResumeState(.resume)
+
+        XCTAssertEqual(4, mockMessageSender.responsesHaveOccured[.suspendResume])
+        XCTAssertEqual([.esc], mockMessageSender.buttonsPressed)
+    }
+
+    func testResumeFailsWhenThePumpStaysSuspended() {
+        mockMessageSender.responses = [
+            .suspendResume: Array(repeating: ack, count: 20),
+            .readPumpStatus: Array(repeating: status(suspended: true), count: 20),
+            .buttonPress: Array(repeating: ack, count: 20),
+        ]
+
+        XCTAssertThrowsError(try sut.setSuspendResumeState(.resume)) { error in
+            guard case PumpCommandError.arguments(.pumpError(.pumpBusy)) = error else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+        }
+    }
+
     func testSuspendDoesNotPressButtonsWhenAccepted() throws {
         mockMessageSender.responses = [
             .suspendResume: [ack, ack],
