@@ -467,14 +467,14 @@ extension PumpOpsSession {
     public func setSuspendResumeState(_ state: SuspendResumeMessageBody.SuspendResumeState) throws {
         let message = PumpMessage(pumpID: settings.pumpID, type: .suspendResume, body: SuspendResumeMessageBody(state: state))
 
-        // With a message, status or menu screen open, the pump refuses to suspend with "bolus in
-        // progress", even when idle. ESC goes back one level. Never press ACT: in a menu it could start a bolus.
+        // The pump is too busy to suspend while a message, status or menu screen is open.
+        // ESC goes back one level. Never press ACT: in a menu it could start a bolus.
         var escPressesLeft = state == .suspend ? 6 : 0
         while true {
             do {
                 let _: PumpAckMessageBody = try runCommandWithArguments(message)
                 return
-            } catch PumpCommandError.arguments(.pumpError(.bolusInProgress)) where escPressesLeft > 0 {
+            } catch PumpCommandError.arguments(.pumpError(.pumpBusy)) where escPressesLeft > 0 {
                 escPressesLeft -= 1
                 try? pressButton(.esc)
             }

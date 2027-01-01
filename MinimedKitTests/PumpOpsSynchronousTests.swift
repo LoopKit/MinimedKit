@@ -139,13 +139,13 @@ class PumpOpsSynchronousTests: XCTestCase {
         }
     }
     
-    private var bolusInProgress: PumpMessage {
-        return mockMessageSender.makeMockResponse(.errorResponse, PumpErrorMessageBody(rxData: Data([PumpErrorCode.bolusInProgress.rawValue]))!)
+    private var pumpBusy: PumpMessage {
+        return mockMessageSender.makeMockResponse(.errorResponse, PumpErrorMessageBody(rxData: Data([PumpErrorCode.pumpBusy.rawValue]))!)
     }
 
     func testSuspendClosesOpenPumpScreenAndRetries() throws {
         mockMessageSender.responses = [
-            .suspendResume: [ack, bolusInProgress, ack, ack],
+            .suspendResume: [ack, pumpBusy, ack, ack],
             .buttonPress: Array(repeating: ack, count: 10),
         ]
 
@@ -157,12 +157,12 @@ class PumpOpsSynchronousTests: XCTestCase {
 
     func testSuspendGivesUpAfterSixPresses() {
         mockMessageSender.responses = [
-            .suspendResume: Array(repeating: [ack, bolusInProgress], count: 10).flatMap { $0 },
+            .suspendResume: Array(repeating: [ack, pumpBusy], count: 10).flatMap { $0 },
             .buttonPress: Array(repeating: ack, count: 20),
         ]
 
         XCTAssertThrowsError(try sut.setSuspendResumeState(.suspend)) { error in
-            guard case PumpCommandError.arguments(.pumpError(.bolusInProgress)) = error else {
+            guard case PumpCommandError.arguments(.pumpError(.pumpBusy)) = error else {
                 return XCTFail("Unexpected error: \(error)")
             }
         }
